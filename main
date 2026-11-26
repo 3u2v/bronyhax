@@ -1,1 +1,687 @@
+--[[
+  abass · roblox ui library
+  dark menu, orange accent. sidebar tabs / sections / toggle, slider, dropdown, keybind, colorpicker, button, label.
+  single ModuleScript, no deps. put in ReplicatedStorage, require from a LocalScript.
+--]]
 
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local Library = {}
+Library.Flags = {}
+Library.Accent = Color3.fromRGB(255, 145, 0)
+Library.Open = true
+
+Library.Theme = {
+    Window    = Color3.fromRGB(18, 18, 18),
+    Sidebar   = Color3.fromRGB(13, 13, 13),
+    Section   = Color3.fromRGB(22, 22, 22),
+    Element   = Color3.fromRGB(27, 27, 27),
+    Text      = Color3.fromRGB(238, 238, 238),
+    Sub       = Color3.fromRGB(166, 166, 166),
+    Accent    = Color3.fromRGB(255, 145, 0),
+    AccentD   = Color3.fromRGB(200, 110, 0),
+    Border    = Color3.fromRGB(255, 145, 0),
+    ToggleOn  = Color3.fromRGB(255, 145, 0),
+    ToggleOff = Color3.fromRGB(52, 52, 52),
+}
+
+local function Tween(obj, props, t, st, dr)
+    TweenService:Create(obj, TweenInfo.new(t or 0.18, st or Enum.EasingStyle.Quad, dr or Enum.EasingDirection.Out), props):Play()
+end
+
+local function Inst(class, props)
+    local i = Instance.new(class)
+    for k, v in pairs(props) do
+        if k ~= "Parent" then i[k] = v end
+    end
+    if props.Parent then i.Parent = props.Parent end
+    return i
+end
+
+local function Corn(r, parent)
+    local c = Inst("UICorner", {CornerRadius = UDim.new(0, r or 4)})
+    if parent then c.Parent = parent end
+    return c
+end
+
+local function Str(col, thick, parent)
+    local s = Inst("UIStroke", {Color = col or Library.Theme.Border, Thickness = thick or 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border})
+    if parent then s.Parent = parent end
+    return s
+end
+
+local function List(pad, parent)
+    local l = Inst("UIListLayout", {Padding = UDim.new(0, pad or 6), SortOrder = Enum.SortOrder.LayoutOrder})
+    if parent then l.Parent = parent end
+    return l
+end
+
+local function Pad(l, t, r, b, parent)
+    local p = Inst("UIPadding", {PaddingLeft = UDim.new(0, l or 8), PaddingTop = UDim.new(0, t or 6), PaddingRight = UDim.new(0, r or 8), PaddingBottom = UDim.new(0, b or 8)})
+    if parent then p.Parent = parent end
+    return p
+end
+
+local function MakeDraggable(frame, handle)
+    local dragging = false
+    local mousePos, framePos
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            mousePos = input.Position
+            framePos = frame.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.TouchMovement) then
+            local delta = input.Position - mousePos
+            frame.Position = UDim2.new(framePos.X.Scale, framePos.X.Offset + delta.X, framePos.Y.Scale, framePos.Y.Offset + delta.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+end
+
+function Library:CreateWindow(cfg)
+    cfg = cfg or {}
+    local W = {Tabs = {}, Active = nil}
+
+    local gui = Inst("ScreenGui", {
+        Name = cfg.Name or "b library",
+        ResetOnSpawn = false,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        Parent = PlayerGui,
+    })
+    W.Gui = gui
+
+    local main = Inst("Frame", {
+        Size = UDim2.new(0, 740, 0, 470),
+        Position = UDim2.new(0.5, -370, 0.5, -235),
+        BackgroundColor3 = Library.Theme.Window,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+        Parent = gui,
+    })
+    Corn(10, main)
+    Str(Library.Theme.Border, 1, main)
+
+    local titleBar = Inst("Frame", {
+        Size = UDim2.new(1, 0, 0, 34),
+        BackgroundColor3 = Library.Theme.Sidebar,
+        BorderSizePixel = 0,
+        Parent = main,
+    })
+    Corn(10, titleBar)
+    local title = Inst("TextLabel", {
+        Size = UDim2.new(1, -40, 1, 0),
+        Position = UDim2.new(0, 12, 0, 0),
+        BackgroundTransparency = 1,
+        Text = cfg.Title or "b library",
+        TextColor3 = Library.Theme.Text,
+        TextSize = 16,
+        Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = titleBar,
+    })
+    local closeBtn = Inst("TextButton", {
+        Size = UDim2.new(0, 26, 0, 26),
+        Position = UDim2.new(1, -30, 0, 4),
+        BackgroundColor3 = Library.Theme.Element,
+        Text = "×",
+        TextColor3 = Library.Theme.Sub,
+        TextSize = 18,
+        Font = Enum.Font.GothamBold,
+        Parent = titleBar,
+    })
+    Corn(6, closeBtn)
+    closeBtn.MouseButton1Click:Connect(function()
+        Library.Open = not Library.Open
+        main.Visible = Library.Open
+    end)
+
+    local sidebar = Inst("Frame", {
+        Size = UDim2.new(0, 130, 1, -34),
+        Position = UDim2.new(0, 0, 0, 34),
+        BackgroundColor3 = Library.Theme.Sidebar,
+        BorderSizePixel = 0,
+        Parent = main,
+    })
+
+    local tabList = Inst("ScrollingFrame", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 0,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        Parent = sidebar,
+    })
+    List(6, tabList)
+    Pad(8, 8, 8, 8, tabList)
+
+    local content = Inst("Frame", {
+        Size = UDim2.new(1, -130, 1, -34),
+        Position = UDim2.new(0, 130, 0, 34),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+        Parent = main,
+    })
+
+    local tabPages = Inst("Folder", {Parent = content})
+
+    MakeDraggable(main, titleBar)
+
+    function W:CreateTab(name)
+        local T = {Sections = {}, Page = nil}
+        local btn = Inst("TextButton", {
+            Size = UDim2.new(1, -16, 0, 30),
+            BackgroundColor3 = Library.Theme.Element,
+            Text = name,
+            TextColor3 = Library.Theme.Sub,
+            TextSize = 14,
+            Font = Enum.Font.Gotham,
+            Parent = tabList,
+        })
+        Corn(6, btn)
+        local page = Inst("ScrollingFrame", {
+            Size = UDim2.new(1, 0, 1, 0),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            ScrollBarThickness = 4,
+            ScrollBarImageColor3 = Library.Theme.Accent,
+            CanvasSize = UDim2.new(0, 0, 0, 0),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            Visible = false,
+            Parent = tabPages,
+        })
+        List(8, page)
+        Pad(10, 10, 10, 10, page)
+        T.Page = page
+
+        btn.MouseButton1Click:Connect(function()
+            if W.Active and W.Active ~= T then
+                W.Active.Page.Visible = false
+                local ab = W.Active._btn
+                Tween(ab, {BackgroundColor3 = Library.Theme.Element}, 0.15)
+                Tween(ab, {TextColor3 = Library.Theme.Sub}, 0.15)
+            end
+            W.Active = T
+            T._btn = btn
+            page.Visible = true
+            Tween(btn, {BackgroundColor3 = Library.Theme.Accent}, 0.15)
+            Tween(btn, {TextColor3 = Color3.new(1, 1, 1)}, 0.15)
+        end)
+
+        if not W.Active then
+            btn.BackgroundColor3 = Library.Theme.Accent
+            btn.TextColor3 = Color3.new(1, 1, 1)
+            page.Visible = true
+            W.Active = T
+            T._btn = btn
+        end
+
+        function T:CreateSection(secName)
+            local S = {Elements = {}}
+            local secFrame = Inst("Frame", {
+                Size = UDim2.new(1, 0, 0, 30),
+                BackgroundTransparency = 1,
+                Parent = page,
+            })
+            Inst("TextLabel", {
+                Size = UDim2.new(1, 0, 0, 20),
+                BackgroundTransparency = 1,
+                Text = secName,
+                TextColor3 = Library.Theme.Accent,
+                TextSize = 15,
+                Font = Enum.Font.GothamBold,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Parent = secFrame,
+            })
+            local holder = Inst("Frame", {
+                Size = UDim2.new(1, 0, 0, 0),
+                BackgroundColor3 = Library.Theme.Section,
+                BorderSizePixel = 0,
+                Position = UDim2.new(0, 0, 0, 22),
+                Parent = secFrame,
+            })
+            Corn(6, holder)
+            Str(Library.Theme.Border, 1, holder)
+            local list = Inst("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = holder})
+            Pad(10, 8, 10, 8, holder)
+
+            list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+                holder.Size = UDim2.new(1, 0, 0, list.AbsoluteContentSize.Y + 16)
+                secFrame.Size = UDim2.new(1, 0, 0, list.AbsoluteContentSize.Y + 38)
+            end)
+
+            local function addRow(labelText, control, rowHeight)
+                local row = Inst("Frame", {
+                    Size = UDim2.new(1, -20, 0, rowHeight or 30),
+                    BackgroundTransparency = 1,
+                    Parent = holder,
+                })
+                Inst("TextLabel", {
+                    Size = UDim2.new(0.55, -8, 1, 0),
+                    Position = UDim2.new(0, 8, 0, 0),
+                    BackgroundTransparency = 1,
+                    Text = labelText,
+                    TextColor3 = Library.Theme.Text,
+                    TextSize = 13,
+                    Font = Enum.Font.Gotham,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Parent = row,
+                })
+                control.Parent = row
+                control.Position = UDim2.new(0.55, 4, 0.5, -control.Size.Y.Offset / 2)
+                return row
+            end
+
+            function S:CreateToggle(cfg)
+                cfg = cfg or {}
+                local flag = cfg.Flag
+                local on = cfg.Default or false
+                local cb = Inst("Frame", {
+                    Size = UDim2.new(0, 18, 0, 18),
+                    BackgroundColor3 = on and Library.Theme.ToggleOn or Library.Theme.ToggleOff,
+                    BorderSizePixel = 0,
+                })
+                Corn(4, cb)
+                local inner = Inst("Frame", {
+                    Size = UDim2.new(1, -4, 1, -4),
+                    Position = UDim2.new(0, 2, 0, 2),
+                    BackgroundColor3 = Library.Theme.ToggleOn,
+                    BorderSizePixel = 0,
+                    Visible = on,
+                })
+                Corn(2, inner)
+                inner.Parent = cb
+
+                local function set(v)
+                    on = v
+                    inner.Visible = v
+                    cb.BackgroundColor3 = v and Library.Theme.ToggleOn or Library.Theme.ToggleOff
+                    Tween(inner, {BackgroundColor3 = v and Library.Theme.ToggleOn or Library.Theme.ToggleOff}, 0.15)
+                    if flag then Library.Flags[flag] = v end
+                    if cfg.Callback then cfg.Callback(v) end
+                end
+                cb.InputBegan:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 then set(not on) end
+                end)
+                addRow(cfg.Text or "toggle", cb, 26)
+                if flag then Library.Flags[flag] = on end
+                local obj = {Set = set, Get = function() return on end}
+                S.Elements[#S.Elements + 1] = obj
+                return obj
+            end
+
+            function S:CreateKeybind(cfg)
+                cfg = cfg or {}
+                local flag = cfg.Flag
+                local kb = Inst("TextButton", {
+                    Size = UDim2.new(0, 56, 0, 22),
+                    BackgroundColor3 = Library.Theme.Element,
+                    Text = (cfg.Default or Enum.KeyCode.G).Name,
+                    TextColor3 = Library.Theme.Text,
+                    TextSize = 13,
+                    Font = Enum.Font.Gotham,
+                    BorderSizePixel = 0,
+                })
+                Corn(4, kb)
+                local binding = false
+                local conn
+                kb.MouseButton1Click:Connect(function()
+                    binding = true
+                    kb.Text = "..."
+                end)
+                conn = UserInputService.InputBegan:Connect(function(input)
+                    if not binding then return end
+                    if input.UserInputType == Enum.UserInputType.Keyboard then
+                        binding = false
+                        kb.Text = input.KeyCode.Name
+                        if flag then Library.Flags[flag] = input.KeyCode end
+                        if cfg.Callback then cfg.Callback(input.KeyCode) end
+                        conn:Disconnect()
+                    end
+                end)
+                addRow(cfg.Text or "keybind", kb, 26)
+                if flag then Library.Flags[flag] = cfg.Default or Enum.KeyCode.G end
+                local obj = {SetKey = function(k) kb.Text = k.Name or k end}
+                S.Elements[#S.Elements + 1] = obj
+                return obj
+            end
+
+            function S:CreateSlider(cfg)
+                cfg = cfg or {}
+                local flag = cfg.Flag
+                local min = cfg.Min or 0
+                local max = cfg.Max or 100
+                local float = cfg.Float or false
+                local suffix = cfg.Suffix or ""
+                local value = math.clamp(cfg.Default or min, min, max)
+
+                local bar = Inst("Frame", {
+                    Size = UDim2.new(1, -60, 0, 10),
+                    BackgroundColor3 = Library.Theme.ToggleOff,
+                    BorderSizePixel = 0,
+                })
+                Corn(5, bar)
+                local fill = Inst("Frame", {
+                    Size = UDim2.new((value - min) / (max - min), 0, 1, 0),
+                    BackgroundColor3 = Library.Theme.Accent,
+                    BorderSizePixel = 0,
+                    Parent = bar,
+                })
+                Corn(5, fill)
+                local valTxt = Inst("TextLabel", {
+                    Size = UDim2.new(0, 50, 0, 16),
+                    BackgroundTransparency = 1,
+                    Text = tostring(value) .. suffix,
+                    TextColor3 = Library.Theme.Text,
+                    TextSize = 13,
+                    Font = Enum.Font.Gotham,
+                    Parent = bar,
+                })
+
+                local dragging = false
+                local function setFromX(x)
+                    local rel = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+                    local raw = min + (max - min) * rel
+                    if float then raw = math.floor(raw * 10) / 10 else raw = math.floor(raw) end
+                    value = math.clamp(raw, min, max)
+                    fill.Size = UDim2.new((value - min) / (max - min), 0, 1, 0)
+                    valTxt.Text = tostring(value) .. suffix
+                    if flag then Library.Flags[flag] = value end
+                    if cfg.Callback then cfg.Callback(value) end
+                end
+                bar.InputBegan:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                        dragging = true
+                        setFromX(input.Position.X)
+                    end
+                end)
+                UserInputService.InputEnded:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+                end)
+                UserInputService.InputChanged:Connect(function(input)
+                    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then setFromX(input.Position.X) end
+                end)
+
+                local row = Inst("Frame", {
+                    Size = UDim2.new(1, -20, 0, 40),
+                    BackgroundTransparency = 1,
+                    Parent = holder,
+                })
+                Inst("TextLabel", {
+                    Size = UDim2.new(0.55, -8, 0, 16),
+                    Position = UDim2.new(0, 8, 0, 2),
+                    BackgroundTransparency = 1,
+                    Text = cfg.Text or "slider",
+                    TextColor3 = Library.Theme.Text,
+                    TextSize = 13,
+                    Font = Enum.Font.Gotham,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Parent = row,
+                })
+                bar.Position = UDim2.new(0.55, 4, 0, 20)
+                bar.Parent = row
+                if flag then Library.Flags[flag] = value end
+                local obj = {
+                    Set = function(v)
+                        v = math.clamp(v, min, max)
+                        setFromX(bar.AbsolutePosition.X + (v - min) / (max - min) * bar.AbsoluteSize.X)
+                    end,
+                    Get = function() return value end,
+                }
+                S.Elements[#S.Elements + 1] = obj
+                return obj
+            end
+
+            function S:CreateDropdown(cfg)
+                cfg = cfg or {}
+                local flag = cfg.Flag
+                local options = cfg.Options or {"option 1", "option 2", "option 3"}
+                local multi = cfg.Multi or false
+                local open = false
+                local selected = {}
+                local cur = cfg.Default or options[1]
+                selected[cur] = true
+
+                local btn = Inst("TextButton", {
+                    Size = UDim2.new(0, 110, 0, 24),
+                    BackgroundColor3 = Library.Theme.Element,
+                    Text = cur,
+                    TextColor3 = Library.Theme.Text,
+                    TextSize = 13,
+                    Font = Enum.Font.Gotham,
+                    BorderSizePixel = 0,
+                })
+                Corn(4, btn)
+                local listFrame = Inst("Frame", {
+                    Size = UDim2.new(0, 110, 0, #options * 22 + 4),
+                    BackgroundColor3 = Library.Theme.Section,
+                    BorderSizePixel = 0,
+                    Visible = false,
+                    ZIndex = 50,
+                    Parent = gui,
+                })
+                Corn(4, listFrame)
+                Str(Library.Theme.Border, 1, listFrame)
+                local dList = Inst("UIListLayout", {Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder, Parent = listFrame})
+
+                local function rebuild()
+                    for _, c in pairs(listFrame:GetChildren()) do
+                        if c:IsA("TextButton") then c:Destroy() end
+                    end
+                    for _, opt in ipairs(options) do
+                        local b = Inst("TextButton", {
+                            Size = UDim2.new(1, 0, 0, 22),
+                            BackgroundTransparency = 1,
+                            Text = opt,
+                            TextColor3 = selected[opt] and Library.Theme.Accent or Library.Theme.Text,
+                            TextSize = 13,
+                            Font = Enum.Font.Gotham,
+                            ZIndex = 51,
+                            Parent = listFrame,
+                        })
+                        b.MouseButton1Click:Connect(function()
+                            if multi then
+                                selected[opt] = not selected[opt]
+                            else
+                                for k in pairs(selected) do selected[k] = nil end
+                                selected[opt] = true
+                                cur = opt
+                                btn.Text = opt
+                                open = false
+                                listFrame.Visible = false
+                            end
+                            b.TextColor3 = selected[opt] and Library.Theme.Accent or Library.Theme.Text
+                            if flag then Library.Flags[flag] = multi and selected or cur end
+                            if cfg.Callback then cfg.Callback(multi and selected or cur) end
+                        end)
+                    end
+                end
+                rebuild()
+
+                local function positionList()
+                    listFrame.Position = UDim2.new(0, btn.AbsolutePosition.X, 0, btn.AbsolutePosition.Y + 28)
+                end
+
+                btn.MouseButton1Click:Connect(function()
+                    open = not open
+                    if open then
+                        positionList()
+                    end
+                    listFrame.Visible = open
+                end)
+
+                local row = Inst("Frame", {
+                    Size = UDim2.new(1, -20, 0, 30),
+                    BackgroundTransparency = 1,
+                    Parent = holder,
+                })
+                Inst("TextLabel", {
+                    Size = UDim2.new(0.55, -8, 1, 0),
+                    Position = UDim2.new(0, 8, 0, 0),
+                    BackgroundTransparency = 1,
+                    Text = cfg.Text or "dropdown",
+                    TextColor3 = Library.Theme.Text,
+                    TextSize = 13,
+                    Font = Enum.Font.Gotham,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Parent = row,
+                })
+                btn.Position = UDim2.new(0.55, 4, 0.5, -12)
+                btn.Parent = row
+                if flag then Library.Flags[flag] = multi and selected or cur end
+                local obj = {
+                    Set = function(opt)
+                        cur = opt
+                        btn.Text = opt
+                        for k in pairs(selected) do selected[k] = nil end
+                        selected[opt] = true
+                        rebuild()
+                        if flag then Library.Flags[flag] = cur end
+                        if cfg.Callback then cfg.Callback(cur) end
+                    end,
+                    Get = function() return cur end,
+                    Open = function()
+                        open = true
+                        positionList()
+                        listFrame.Visible = true
+                    end,
+                }
+                S.Elements[#S.Elements + 1] = obj
+                return obj
+            end
+
+            function S:CreateColorPicker(cfg)
+                cfg = cfg or {}
+                local flag = cfg.Flag
+                local cp = Inst("Frame", {
+                    Size = UDim2.new(0, 24, 0, 20),
+                    BackgroundColor3 = cfg.Default or Color3.new(1, 1, 1),
+                    BorderSizePixel = 0,
+                })
+                Corn(4, cp)
+                Str(Library.Theme.Border, 1, cp)
+                local row = Inst("Frame", {
+                    Size = UDim2.new(1, -20, 0, 26),
+                    BackgroundTransparency = 1,
+                    Parent = holder,
+                })
+                Inst("TextLabel", {
+                    Size = UDim2.new(0.55, -8, 1, 0),
+                    Position = UDim2.new(0, 8, 0, 0),
+                    BackgroundTransparency = 1,
+                    Text = cfg.Text or "color picker",
+                    TextColor3 = Library.Theme.Text,
+                    TextSize = 13,
+                    Font = Enum.Font.Gotham,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Parent = row,
+                })
+                cp.Position = UDim2.new(0.55, 4, 0.5, -10)
+                cp.Parent = row
+                if flag then Library.Flags[flag] = cp.BackgroundColor3 end
+                local obj = {
+                    Set = function(c) cp.BackgroundColor3 = c end,
+                    Get = function() return cp.BackgroundColor3 end,
+                }
+                S.Elements[#S.Elements + 1] = obj
+                return obj
+            end
+
+            function S:CreateButton(cfg)
+                cfg = cfg or {}
+                local b = Inst("TextButton", {
+                    Size = UDim2.new(0, 100, 0, 24),
+                    BackgroundColor3 = Library.Theme.Element,
+                    Text = cfg.Text or "button",
+                    TextColor3 = Library.Theme.Text,
+                    TextSize = 13,
+                    Font = Enum.Font.Gotham,
+                    BorderSizePixel = 0,
+                })
+                Corn(4, b)
+                b.MouseButton1Click:Connect(function()
+                    if cfg.Callback then cfg.Callback() end
+                end)
+                local row = Inst("Frame", {
+                    Size = UDim2.new(1, -20, 0, 30),
+                    BackgroundTransparency = 1,
+                    Parent = holder,
+                })
+                b.Position = UDim2.new(0.55, 4, 0.5, -12)
+                b.Parent = row
+                local obj = {}
+                S.Elements[#S.Elements + 1] = obj
+                return obj
+            end
+
+            function S:CreateTextbox(cfg)
+                cfg = cfg or {}
+                local flag = cfg.Flag
+                local tb = Inst("TextBox", {
+                    Size = UDim2.new(0, 100, 0, 22),
+                    BackgroundColor3 = Library.Theme.Element,
+                    Text = cfg.Default or "",
+                    TextColor3 = Library.Theme.Text,
+                    TextSize = 13,
+                    Font = Enum.Font.Gotham,
+                    BorderSizePixel = 0,
+                })
+                Corn(4, tb)
+                tb.FocusLost:Connect(function(enter)
+                    if flag then Library.Flags[flag] = tb.Text end
+                    if cfg.Callback then cfg.Callback(tb.Text) end
+                end)
+                local row = Inst("Frame", {
+                    Size = UDim2.new(1, -20, 0, 30),
+                    BackgroundTransparency = 1,
+                    Parent = holder,
+                })
+                tb.Position = UDim2.new(0.55, 4, 0.5, -11)
+                tb.Parent = row
+                if flag then Library.Flags[flag] = cfg.Default or "" end
+                local obj = {Set = function(t) tb.Text = t end, Get = function() return tb.Text end}
+                S.Elements[#S.Elements + 1] = obj
+                return obj
+            end
+
+            function S:CreateLabel(cfg)
+                cfg = cfg or {}
+                local lbl = Inst("TextLabel", {
+                    Size = UDim2.new(1, -20, 0, 18),
+                    BackgroundTransparency = 1,
+                    Text = cfg.Text or "label",
+                    TextColor3 = Library.Theme.Sub,
+                    TextSize = 13,
+                    Font = Enum.Font.Gotham,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Parent = holder,
+                })
+                local obj = {Set = function(t) lbl.Text = t end}
+                S.Elements[#S.Elements + 1] = obj
+                return obj
+            end
+
+            return S
+        end
+
+        return T
+    end
+
+    return W
+end
+
+return Library
